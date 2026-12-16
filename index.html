@@ -1,0 +1,488 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="robots" content="noindex">
+<title>Rooster Circuit</title>
+<style>
+:root{--bg:#2b1d12;--card:#f6e7c8;--ink:#2b1d12;--accent:#d9622b;--accent2:#3f7d3a;--gold:#e9b949;--muted:#8a6a4a}
+*{box-sizing:border-box}
+html,body{margin:0;background:var(--bg);color:var(--ink);font-family:"Trebuchet MS",Verdana,sans-serif}
+body{min-height:100vh;background:radial-gradient(ellipse at top,#5a3a22,#2b1d12 70%)}
+#app{max-width:480px;margin:0 auto;min-height:100vh;padding:10px 10px 24px;display:flex;flex-direction:column;gap:10px}
+.top{display:flex;justify-content:space-between;align-items:center;color:#f6e7c8;font-size:14px;gap:6px}
+.top h1{font-size:20px;margin:0;letter-spacing:.5px}
+.pill{background:rgba(0,0,0,.35);border-radius:999px;padding:4px 10px;white-space:nowrap}
+.card{background:var(--card);border-radius:16px;padding:12px;box-shadow:0 4px 0 rgba(0,0,0,.35)}
+canvas{display:block;width:100%;height:auto;border-radius:12px;background:#8fc7e8}
+.nameplate{display:inline-block;background:#7a4a25;color:#fff3d6;border:3px solid #e9b949;border-radius:8px;padding:3px 14px;font-weight:bold;font-size:18px}
+.center{text-align:center}
+.bars{display:grid;grid-template-columns:1fr 1fr;gap:6px 12px;margin-top:8px}
+.bar label{display:flex;justify-content:space-between;font-size:13px;font-weight:bold}
+.track{height:10px;background:#d8c39b;border-radius:6px;overflow:hidden}
+.fill{height:100%;background:var(--accent2);transition:width .3s}
+.fill.cond{background:var(--accent)}
+.fill.en{background:#3a78b5}
+.fill.hp{background:#c2412d}
+.grid{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+button{font:inherit;font-weight:bold;border:none;border-radius:12px;padding:12px 10px;background:var(--accent);color:#fff;box-shadow:0 3px 0 #8f3c14;cursor:pointer;font-size:15px}
+button:active{transform:translateY(2px);box-shadow:0 1px 0 #8f3c14}
+button.green{background:var(--accent2);box-shadow:0 3px 0 #26501f}
+button.blue{background:#3a78b5;box-shadow:0 3px 0 #234b73}
+button.gray{background:#8a6a4a;box-shadow:0 3px 0 #5a4230}
+button.gold{background:var(--gold);color:#2b1d12;box-shadow:0 3px 0 #a97f22}
+button:disabled{opacity:.45;cursor:not-allowed}
+button small{display:block;font-weight:normal;font-size:12px;opacity:.9}
+nav{display:grid;grid-template-columns:repeat(3,1fr);gap:8px}
+nav button{padding:10px 4px}
+nav button.on{outline:3px solid #fff3d6}
+.msg{min-height:22px;font-size:14px;text-align:center;margin:6px 0 0}
+.event{border:2px solid #d8c39b;border-radius:12px;padding:10px;margin-top:8px;display:flex;justify-content:space-between;gap:8px;align-items:center}
+.event.locked{opacity:.55}
+.event h3{margin:0 0 2px;font-size:16px}
+.event p{margin:0;font-size:13px}
+.event button{white-space:nowrap;padding:10px}
+h2{margin:0 0 6px;font-size:19px}
+.overlay{position:fixed;inset:0;background:rgba(0,0,0,.7);display:flex;align-items:center;justify-content:center;padding:16px;z-index:10}
+.overlay .card{max-width:420px;width:100%}
+.hidden{display:none!important}
+input[type=text]{font:inherit;font-size:18px;padding:10px;border-radius:10px;border:2px solid #8a6a4a;width:100%}
+.timing{position:relative;height:26px;background:#d8c39b;border-radius:8px;margin:8px 0;overflow:hidden}
+.timing .zone{position:absolute;top:0;bottom:0;background:#7fc46f}
+.timing .zone.perfect{background:#3f9d3a}
+.timing .marker{position:absolute;top:0;bottom:0;width:4px;background:#2b1d12}
+.fightbtns{display:grid;grid-template-columns:repeat(3,1fr);gap:8px}
+.log{font-size:13px;background:#efe0bf;border-radius:10px;padding:8px;min-height:58px;margin-top:8px}
+.small{font-size:12px;color:var(--muted)}
+.result-big{font-size:30px;font-weight:bold;margin:4px 0}
+.fbars{display:flex;justify-content:space-between;gap:10px;font-size:13px;font-weight:bold}
+.fbars>div{flex:1}
+</style>
+</head>
+<body>
+<div id="app">
+  <div class="top">
+    <h1>🐓 Rooster Circuit</h1>
+    <span class="pill" id="hudCoins">🪙 0</span>
+    <span class="pill" id="hudRep">⭐ 0</span>
+  </div>
+  <div id="screen"></div>
+  <nav id="nav" class="hidden">
+    <button data-go="yard" id="navYard">🏠 Yard</button>
+    <button data-go="events" id="navEvents">🎪 Events</button>
+    <button data-go="menu" id="navMenu">☰ Menu</button>
+  </nav>
+  <p class="center small" style="color:#c9ad8a">18+ · cartoon sparring, no real money</p>
+</div>
+<div id="modal" class="overlay hidden"><div class="card" id="modalBody"></div></div>
+
+<script>
+(function(){
+'use strict';
+var KEY = 'roostercircuit1';
+var STAT_CAP = 100;
+
+function freshState(){
+  return {v:1, ageOk:false, named:false, name:'', day:1, coins:50, rep:0, wins:0, losses:0,
+    stats:{speed:20, strength:20, stamina:20, aggression:20},
+    energy:90, condition:90, eventWins:{}, unlocked:0, lastResult:null};
+}
+function load(){
+  try{ var s = JSON.parse(localStorage.getItem(KEY)); if(s && s.v===1){ var f=freshState(); for(var k in f) if(!(k in s)) s[k]=f[k]; return s; } }catch(e){}
+  return freshState();
+}
+function save(){ try{ localStorage.setItem(KEY, JSON.stringify(S)); }catch(e){} }
+var S = load();
+var screen = 'yard';
+var msg = 'Welcome to the yard!';
+
+var EVENTS = [
+  {name:'Barnyard Scramble',  place:'Old Miller farm',    fee:5,  prize:20,  rep:5,  repNeed:0,  opp:{name:'Pebble',  speed:18, strength:18, stamina:20, aggression:18, color:'#d9d2c5', comb:'#c94b3a'}},
+  {name:'County Fair Bouts',  place:'Chester fairgrounds',fee:10, prize:40,  rep:10, repNeed:5,  opp:{name:'Rusty',   speed:30, strength:28, stamina:28, aggression:30, color:'#c9702b', comb:'#8e2b2b'}},
+  {name:'Riverside Rumble',   place:'Brandywine banks',   fee:15, prize:70,  rep:15, repNeed:15, opp:{name:'Duke',    speed:42, strength:40, stamina:40, aggression:38, color:'#3b3b45', comb:'#d23a2a'}},
+  {name:'Lantern Night Cup',  place:'Lantern Hollow',     fee:20, prize:110, rep:20, repNeed:30, opp:{name:'Smoke',   speed:55, strength:52, stamina:52, aggression:50, color:'#6b6f7a', comb:'#b8302a'}},
+  {name:'Valley Championship',place:'Valley barn',        fee:30, prize:200, rep:40, repNeed:50, opp:{name:'Thunder', speed:70, strength:68, stamina:66, aggression:66, color:'#f0e6b0', comb:'#c22a2a'}}
+];
+
+function clamp(v,a,b){return Math.max(a,Math.min(b,v));}
+function esc(s){return String(s).replace(/[&<>"']/g,function(c){return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c];});}
+function $(id){return document.getElementById(id);}
+var el = $('screen');
+function hud(){ $('hudCoins').textContent='🪙 '+S.coins; $('hudRep').textContent='⭐ '+S.rep; }
+function rating(st){ return Math.round((st.speed+st.strength+st.stamina+st.aggression)/4); }
+
+// ---------- drawing (original cartoon rooster drawn in code) ----------
+// dir=1 faces right, -1 faces left. pose: idle, attack, guard, feint, tired, ko, cheer
+function drawRooster(c, x, y, s, dir, o){
+  o = o || {};
+  var body = o.color || '#d9762b', comb = o.comb || '#d6302a', tail = o.tail || '#2f5d3a';
+  var t = o.t || 0, pose = o.pose || 'idle';
+  var bob = pose==='ko' ? 0 : Math.sin(t*3)*2*s;
+  var lean = pose==='attack' ? 0.35 : pose==='feint' ? -0.15 : pose==='tired' ? 0.15 : 0;
+  c.save(); c.translate(x, y + bob); c.scale(dir*s, s); c.rotate(lean);
+  if (pose==='ko'){ c.rotate(-1.35); c.translate(0, 10); }
+  var tw = Math.sin(t*4)*0.08;
+  [[-0.9,tail],[-1.15,'#3f7d3a'],[-1.4,'#24482c']].forEach(function(f){
+    c.save(); c.rotate(f[0]+tw); c.fillStyle=f[1]; c.beginPath(); c.ellipse(-30, -18, 26, 8, 0, 0, Math.PI*2); c.fill(); c.restore();
+  });
+  c.strokeStyle='#e0a12a'; c.lineWidth=4; c.lineCap='round';
+  var step = pose==='attack'? 6 : 0;
+  c.beginPath(); c.moveTo(-6,18); c.lineTo(-8-step,40); c.moveTo(-8-step,40); c.lineTo(-1-step,42); c.moveTo(-8-step,40); c.lineTo(-15-step,42);
+  c.moveTo(8,18); c.lineTo(8+step,40); c.moveTo(8+step,40); c.lineTo(15+step,42); c.moveTo(8+step,40); c.lineTo(1+step,42); c.stroke();
+  c.fillStyle=body; c.beginPath(); c.ellipse(0,0,30,24,0,0,Math.PI*2); c.fill();
+  var wingUp = pose==='cheer' ? -0.8 : pose==='guard' ? -0.3 : Math.sin(t*5)*0.08;
+  c.save(); c.translate(-4,0); c.rotate(wingUp); c.fillStyle='rgba(0,0,0,.18)'; c.beginPath(); c.ellipse(-2,2,18,11,0.1,0,Math.PI*2); c.fill(); c.restore();
+  c.fillStyle=body; c.beginPath(); c.moveTo(12,-12); c.quadraticCurveTo(26,-30,22,-44); c.lineTo(34,-42); c.quadraticCurveTo(34,-20,22,-4); c.closePath(); c.fill();
+  c.strokeStyle='rgba(255,220,120,.55)'; c.lineWidth=2; for(var i=0;i<3;i++){ c.beginPath(); c.moveTo(16+i*4,-14-i*6); c.lineTo(26+i*2,-22-i*6); c.stroke(); }
+  c.fillStyle=body; c.beginPath(); c.arc(29,-46,13,0,Math.PI*2); c.fill();
+  c.fillStyle=comb; c.beginPath();
+  c.arc(22,-58,5,Math.PI,0); c.arc(29,-60,5.5,Math.PI,0); c.arc(36,-57,5,Math.PI,0); c.fill();
+  c.fillRect(18,-58,22,4);
+  c.beginPath(); c.ellipse(38,-36,4,7,0.2,0,Math.PI*2); c.fill();
+  c.fillStyle='#f2b632'; c.beginPath(); c.moveTo(40,-49); c.lineTo(53,-45); c.lineTo(40,-41); c.closePath(); c.fill();
+  if (pose==='ko' || pose==='tired'){
+    c.strokeStyle='#1d140c'; c.lineWidth=2;
+    if (pose==='ko'){ c.beginPath(); c.moveTo(28,-50); c.lineTo(34,-44); c.moveTo(34,-50); c.lineTo(28,-44); c.stroke(); }
+    else { c.beginPath(); c.moveTo(27,-47); c.lineTo(35,-47); c.stroke(); }
+  } else {
+    c.fillStyle='#fff'; c.beginPath(); c.arc(31,-48,4.5,0,Math.PI*2); c.fill();
+    c.fillStyle='#1d140c'; c.beginPath(); c.arc(32.5,-48,2.4,0,Math.PI*2); c.fill();
+    if (pose==='attack' || pose==='guard'){ c.strokeStyle='#1d140c'; c.lineWidth=2; c.beginPath(); c.moveTo(26,-54); c.lineTo(36,-51); c.stroke(); }
+  }
+  c.restore();
+}
+function drawStar(c,x,y,r,col){ c.save(); c.fillStyle=col; c.beginPath(); for(var i=0;i<10;i++){ var rr=i%2?r*0.45:r, a=i*Math.PI/5-Math.PI/2; c.lineTo(x+Math.cos(a)*rr, y+Math.sin(a)*rr);} c.closePath(); c.fill(); c.restore(); }
+function stars(c, x, y, t, n){ for (var i=0;i<n;i++){ var a = t*3 + i*Math.PI*2/n; drawStar(c, x+Math.cos(a)*22, y+Math.sin(a)*7, 5, '#ffe066'); } }
+
+function drawYard(cv, t){
+  var c = cv.getContext('2d'), W=cv.width, H=cv.height;
+  var g = c.createLinearGradient(0,0,0,H); g.addColorStop(0,'#8fd0f0'); g.addColorStop(0.62,'#cdebf7'); g.addColorStop(0.63,'#7fb04a'); g.addColorStop(1,'#5c8a34');
+  c.fillStyle=g; c.fillRect(0,0,W,H);
+  c.fillStyle='#ffe38a'; c.beginPath(); c.arc(W-55,48,26,0,Math.PI*2); c.fill();
+  c.fillStyle='#a33a2a'; c.fillRect(20,70,120,90);
+  c.fillStyle='#7e2a1d'; c.beginPath(); c.moveTo(12,72); c.lineTo(80,30); c.lineTo(148,72); c.closePath(); c.fill();
+  c.fillStyle='#f3e3c0'; c.fillRect(60,105,40,55); c.strokeStyle='#7e2a1d'; c.lineWidth=3; c.beginPath(); c.moveTo(60,105); c.lineTo(100,160); c.moveTo(100,105); c.lineTo(60,160); c.stroke();
+  c.fillStyle='#f3e3c0'; c.fillRect(70,44,20,18);
+  c.fillStyle='#c9a26b'; for(var x=160;x<W;x+=34) c.fillRect(x,130,8,50);
+  c.fillRect(150,140,W-150,7); c.fillRect(150,160,W-150,7);
+  c.fillStyle='#b98a52'; c.beginPath(); c.ellipse(W/2, H-50, 150, 30, 0, 0, Math.PI*2); c.fill();
+  c.fillStyle='#e2c25a'; c.fillRect(W-90,H-95,55,36); c.strokeStyle='#b8952f'; c.lineWidth=2; c.strokeRect(W-90,H-95,55,36);
+  c.fillStyle='#6b7f8a'; c.beginPath(); c.moveTo(40,H-80); c.lineTo(70,H-80); c.lineTo(66,H-52); c.lineTo(44,H-52); c.closePath(); c.fill();
+  var pose = S.condition < 30 || S.energy < 20 ? 'tired' : 'idle';
+  var grow = 0.85 + Math.min(S.day, 20)*0.0075;
+  drawRooster(c, W/2, H-95, 1.7*grow, 1, {t:t, pose:pose});
+  if (pose==='tired'){ c.fillStyle='#2b1d12'; c.font='bold 20px Trebuchet MS'; c.fillText('zzz', W/2+50, H-170 + Math.sin(t*2)*4); }
+}
+
+// ---------- screens ----------
+function setNav(show){ $('nav').classList.toggle('hidden', !show); ['yard','events','menu'].forEach(function(n){ $('nav'+n[0].toUpperCase()+n.slice(1)).classList.toggle('on', screen===n); }); }
+
+function renderAge(){
+  setNav(false);
+  el.innerHTML = '<div class="card center" id="ageGate"><div style="font-size:54px">🐓</div><h2>Rooster Circuit</h2>'+
+    '<p>Raise and train a cartoon rooster, then enter local sparring events.</p>'+
+    '<p><b>This game is for adults 18 and over.</b></p>'+
+    '<div class="grid"><button class="green" id="ageYes">I am 18 or older</button><button class="gray" id="ageNo">I am under 18</button></div>'+
+    '<p class="small">Cartoon game only. No blood, no real money, no real animals.</p></div>';
+  $('ageYes').onclick=function(){ S.ageOk=true; save(); render(); };
+  $('ageNo').onclick=function(){ el.innerHTML='<div class="card center" id="ageBlocked"><h2>Sorry!</h2><p>This game is only for players 18 and over.</p></div>'; };
+}
+
+function renderName(){
+  setNav(false);
+  el.innerHTML='<div class="card center" id="nameScreen"><canvas id="cvName" width="440" height="230"></canvas><h2 style="margin-top:10px">A young rooster joins your yard!</h2>'+
+    '<p>Give him a name.</p><input type="text" id="nameInput" maxlength="14" placeholder="e.g. Nugget" autocomplete="off">'+
+    '<div style="margin-top:10px"><button class="green" id="nameOk" style="width:100%">Start raising</button></div></div>';
+  drawYard($('cvName'), 0);
+  $('nameOk').onclick=function(){ var n=$('nameInput').value.trim().slice(0,14) || 'Rooster'; S.name=n; S.named=true; msg='Welcome, '+n+'! Try a training drill.'; save(); screen='yard'; render(); };
+}
+
+function bar(lbl, val, cls){ var p=clamp(val,0,100); return '<div class="bar"><label><span>'+lbl+'</span><span>'+Math.round(val)+'</span></label><div class="track"><div class="fill '+cls+'" style="width:'+p+'%"></div></div></div>'; }
+
+function renderYard(){
+  setNav(true);
+  var lowE = S.energy < 15;
+  el.innerHTML = '<div class="card"><canvas id="cvYard" width="440" height="260"></canvas>'+
+    '<div class="center" style="margin-top:8px"><span class="nameplate" id="nameplate">'+esc(S.name)+'</span></div>'+
+    '<p class="center small" style="margin:6px 0 0">Day '+S.day+' · Rating '+rating(S.stats)+' · Record '+S.wins+'W / '+S.losses+'L</p>'+
+    '<div class="bars">'+bar('⚡ Speed',S.stats.speed,'')+bar('💪 Strength',S.stats.strength,'')+bar('🏃 Stamina',S.stats.stamina,'')+bar('🔥 Aggression',S.stats.aggression,'')+
+    bar('🔋 Energy',S.energy,'en')+bar('❤️ Condition',S.condition,'cond')+'</div>'+
+    '<p class="msg" id="msg">'+esc(msg)+'</p></div>'+
+    '<div class="card"><h2>Care</h2><div class="grid">'+
+    '<button class="green" id="btnFeed">🌽 Feed<small>Condition up</small></button>'+
+    '<button class="blue" id="btnRest">😴 Rest<small>Energy up · next day</small></button></div>'+
+    '<h2 style="margin-top:12px">Training drills</h2><div class="grid">'+
+    '<button id="btnSpeed"'+(lowE?' disabled':'')+'>⚡ Sprint laps<small>Speed + · energy −</small></button>'+
+    '<button id="btnStrength"'+(lowE?' disabled':'')+'>💪 Hay-bale pushes<small>Strength + · energy −</small></button>'+
+    '<button id="btnStamina"'+(lowE?' disabled':'')+'>🏃 Hill runs<small>Stamina + · energy −</small></button>'+
+    '<button id="btnAggr"'+(lowE?' disabled':'')+'>🔥 Sparring dummy<small>Aggression + · energy −</small></button></div>'+
+    (lowE?'<p class="msg small">Too tired to train. Let him rest.</p>':'')+'</div>';
+  $('btnFeed').onclick=function(){ if(S.condition>=100){msg=S.name+' is already full and happy.';} else { S.condition=clamp(S.condition+12,0,100); S.energy=clamp(S.energy+4,0,100); msg=S.name+' gobbles up the corn. Condition up!'; } save(); renderYard(); };
+  $('btnRest').onclick=function(){ S.day++; S.energy=clamp(S.energy+55,0,100); S.condition=clamp(S.condition+10,0,100); msg=S.name+' slept well. Day '+S.day+' begins.'; save(); renderYard(); };
+  var drills={btnSpeed:['speed','sprints around the yard','Speed'],btnStrength:['strength','shoves the hay bale','Strength'],btnStamina:['stamina','runs the hill','Stamina'],btnAggr:['aggression','spars with the dummy','Aggression']};
+  Object.keys(drills).forEach(function(id){ $(id).onclick=function(){
+    var d=drills[id], k=d[0];
+    if(S.energy<15){ msg='Too tired to train.'; renderYard(); return; }
+    var fit = (S.condition/100)*0.6 + 0.4;
+    var gain = Math.max(1, Math.round((5 - S.stats[k]/25) * fit * (0.85+Math.random()*0.3)));
+    var before=S.stats[k]; S.stats[k]=clamp(S.stats[k]+gain,0,STAT_CAP); gain=S.stats[k]-before;
+    S.energy=clamp(S.energy-15,0,100); S.condition=clamp(S.condition-4,0,100);
+    msg = S.name+' '+d[1]+'. '+(gain>0? d[2]+' +'+gain+'!' : d[2]+' is maxed out!');
+    save(); renderYard();
+  };});
+}
+
+function renderEvents(){
+  setNav(true);
+  var html='<div class="card"><h2>Local events</h2><p class="small" style="margin:0">Win events to earn coins and reputation (⭐) and unlock tougher circuits. In-game coins only.</p>'+
+    '<p class="small" style="margin:4px 0 0">'+esc(S.name)+': rating '+rating(S.stats)+', condition '+Math.round(S.condition)+', energy '+Math.round(S.energy)+'</p>';
+  EVENTS.forEach(function(e,i){
+    var locked = i > S.unlocked || S.rep < e.repNeed;
+    var wins = S.eventWins[i]||0;
+    html += '<div class="event'+(locked?' locked':'')+'" id="event'+i+'"><div><h3>'+(locked?'🔒 ':'')+esc(e.name)+'</h3><p>'+esc(e.place)+' · vs '+esc(e.opp.name)+' (rating '+rating(e.opp)+')</p>'+
+      '<p>Entry 🪙 '+e.fee+' · Prize 🪙 '+e.prize+' + ⭐ '+e.rep+(wins?' · won '+wins+'×':'')+'</p>'+
+      (locked?'<p class="small">Needs ⭐ '+e.repNeed+(i>S.unlocked?' and a win at the previous event':'')+'</p>':'')+'</div>'+
+      '<button class="gold" data-enter="'+i+'"'+(locked?' disabled':'')+'>Enter</button></div>';
+  });
+  html += '</div>';
+  el.innerHTML=html;
+  Array.prototype.forEach.call(el.querySelectorAll('[data-enter]'), function(b){ b.onclick=function(){ enterEvent(+b.getAttribute('data-enter')); }; });
+}
+
+function enterEvent(i){
+  var e=EVENTS[i];
+  if (S.coins < e.fee){ showModal('<h2>Not enough coins</h2><p>Entry is 🪙 '+e.fee+' and you have 🪙 '+S.coins+'.</p><button class="gray" id="mClose" style="width:100%">OK</button>'); $('mClose').onclick=hideModal; return; }
+  if (S.energy < 25 || S.condition < 25){
+    showModal('<h2>'+esc(S.name)+' is not ready</h2><p>He is too tired or worn down to compete (energy '+Math.round(S.energy)+', condition '+Math.round(S.condition)+'). Rest and feed him first.</p><button class="gray" id="mClose" style="width:100%">OK</button>'); $('mClose').onclick=hideModal; return;
+  }
+  showModal('<h2>'+esc(e.name)+'</h2><p>'+esc(e.place)+'</p><p>Your rooster <b>'+esc(S.name)+'</b> (rating '+rating(S.stats)+') faces <b>'+esc(e.opp.name)+'</b> (rating '+rating(e.opp)+').</p><p>Entry fee 🪙 '+e.fee+'. Prize 🪙 '+e.prize+' and ⭐ '+e.rep+'.</p>'+
+    '<div class="grid"><button class="gray" id="mClose">Back</button><button class="gold" id="mGo">Pay &amp; fight</button></div>');
+  $('mClose').onclick=hideModal;
+  $('mGo').onclick=function(){ hideModal(); S.coins-=e.fee; save(); startFight(i); };
+}
+
+// ---------- fight ----------
+var F=null, raf=null, lastT=0, yardT=0;
+function startFight(i){
+  var e=EVENTS[i];
+  F={ev:i, round:1, maxRounds:3, pSpirit:100, oSpirit:100, pSta:100, oSta:100, phase:'tactic', tactic:null, oppTactic:null,
+     marker:0, mdir:1, zone:0.5, quality:null, log:[e.name+' begins! '+S.name+' vs '+e.opp.name+'.'], pPose:'idle', oPose:'idle', fx:[], t:0, animT:0, result:null, oppTell:''};
+  pickOppTactic();
+  screen='fight'; renderFight();
+}
+function pickOppTactic(){
+  var r=Math.random(); F.oppTactic = r<0.4?'attack': r<0.72?'guard':'feint';
+  var tell = Math.random()<0.7 ? F.oppTactic : ['attack','guard','feint'][Math.floor(Math.random()*3)];
+  F.oppTell = {attack:'is pawing the dirt, ready to lunge', guard:'has puffed up and is holding his ground', feint:'is bobbing side to side, looking tricky'}[tell];
+}
+// Lunge beats Feint, Feint beats Guard, Guard beats Lunge
+function beats(a,b){ return (a==='attack'&&b==='feint')||(a==='feint'&&b==='guard')||(a==='guard'&&b==='attack'); }
+function tacticStat(st, tac){
+  if(tac==='attack') return st.strength*0.55 + st.aggression*0.45;
+  if(tac==='guard') return st.stamina*0.6 + st.strength*0.4;
+  return st.speed*0.6 + st.aggression*0.4;
+}
+function renderFight(){
+  setNav(false);
+  var e=EVENTS[F.ev];
+  el.innerHTML='<div class="card" id="fightScreen"><div class="fbars"><div>'+esc(S.name)+'<div class="track"><div class="fill hp" id="pSpirit"></div></div></div>'+
+    '<div class="center" id="roundLbl"></div><div style="text-align:right">'+esc(e.opp.name)+'<div class="track"><div class="fill hp" id="oSpirit"></div></div></div></div>'+
+    '<canvas id="cvFight" width="440" height="250" style="margin-top:6px"></canvas>'+
+    '<div id="fightControls"></div><div class="log" id="fightLog"></div></div>';
+  updateFightUI();
+  if(!raf){ lastT=performance.now(); raf=requestAnimationFrame(loop); }
+}
+function updateFightUI(){
+  if(!F || screen!=='fight') return;
+  var e=EVENTS[F.ev];
+  $('pSpirit').style.width=clamp(F.pSpirit,0,100)+'%'; $('oSpirit').style.width=clamp(F.oSpirit,0,100)+'%';
+  $('roundLbl').textContent='Round '+Math.min(F.round,F.maxRounds)+'/'+F.maxRounds;
+  $('fightLog').innerHTML=F.log.slice(-3).map(esc).join('<br>');
+  var ctl=$('fightControls');
+  if(F.phase==='tactic'){
+    ctl.innerHTML='<p class="msg">'+esc(e.opp.name)+' '+F.oppTell+'. Pick your tactic:</p><div class="fightbtns" style="margin-top:6px">'+
+      '<button id="tacAttack">🐔 Lunge<small>beats Feint</small></button><button class="blue" id="tacGuard">🛡️ Guard<small>beats Lunge</small></button><button class="gold" id="tacFeint">💨 Feint<small>beats Guard</small></button></div>'+
+      '<p class="small center" style="margin:6px 0 0">Lunge beats Feint · Feint beats Guard · Guard beats Lunge</p>';
+    $('tacAttack').onclick=function(){ chooseTactic('attack'); };
+    $('tacGuard').onclick=function(){ chooseTactic('guard'); };
+    $('tacFeint').onclick=function(){ chooseTactic('feint'); };
+  } else if(F.phase==='timing'){
+    ctl.innerHTML='<p class="msg">Time it! Tap NOW! when the marker is in the green.</p><div class="timing" id="timingBar"><div class="zone" style="left:'+(F.zone*100-14)+'%;width:28%"></div><div class="zone perfect" style="left:'+(F.zone*100-5)+'%;width:10%"></div><div class="marker" id="marker"></div></div>'+
+      '<button class="green" id="btnNow" style="width:100%">⏱️ NOW!</button>';
+    $('btnNow').onclick=hitTiming;
+  } else if(F.phase==='anim'){
+    ctl.innerHTML='<p class="msg">…</p>';
+  } else if(F.phase==='next'){
+    ctl.innerHTML='<button class="green" id="btnNext" style="width:100%;margin-top:6px">Next round ▶</button>';
+    $('btnNext').onclick=function(){ F.round++; F.phase='tactic'; pickOppTactic(); F.pPose='idle'; F.oPose='idle'; updateFightUI(); };
+  } else if(F.phase==='done'){
+    ctl.innerHTML='<button class="gold" id="btnResult" style="width:100%;margin-top:6px">See result ▶</button>';
+    $('btnResult').onclick=function(){ screen='result'; render(); };
+  }
+}
+function chooseTactic(t){ F.tactic=t; F.phase='timing'; F.marker=0; F.mdir=1; F.zone=0.3+Math.random()*0.4; F.quality=null; updateFightUI(); }
+function hitTiming(){
+  if(F.phase!=='timing') return;
+  var d=Math.abs(F.marker-F.zone);
+  F.quality = d<0.05 ? 1 : d<0.14 ? 0.7 : 0.35;
+  resolveRound();
+}
+function resolveRound(){
+  var e=EVENTS[F.ev], pt=F.tactic, ot=F.oppTactic;
+  var pPow = tacticStat(S.stats,pt) * (0.6 + S.condition/250) * (0.55 + 0.45*S.energy/100) * (0.6+0.6*F.quality) * (0.6+0.4*F.pSta/100);
+  var oPow = tacticStat(e.opp,ot) * (0.85+Math.random()*0.3) * (0.6+0.4*F.oSta/100);
+  var pAdv = beats(pt,ot)?1.35 : beats(ot,pt)?0.7 : 1;
+  var oAdv = beats(ot,pt)?1.35 : beats(pt,ot)?0.7 : 1;
+  var toOpp = Math.max(2, Math.round(pPow * pAdv * 0.42));
+  var toMe  = Math.max(2, Math.round(oPow * oAdv * 0.42));
+  if(pt==='guard') toMe = Math.round(toMe*0.7);
+  if(ot==='guard') toOpp = Math.round(toOpp*0.7);
+  F.oSpirit -= toOpp; F.pSpirit -= toMe;
+  F.pSta -= pt==='attack'?18:10; F.oSta -= ot==='attack'?18:10;
+  var qtxt = F.quality===1?'Perfect timing! ':F.quality===0.7?'Good timing. ':'Late timing. ';
+  var names={attack:'lunges',guard:'guards',feint:'feints'};
+  var line = qtxt + S.name+' '+names[pt]+', '+e.opp.name+' '+names[ot]+'. ';
+  if(beats(pt,ot)) line += S.name+' reads him well! ';
+  else if(beats(ot,pt)) line += e.opp.name+' counters! ';
+  line += '('+e.opp.name+' −'+toOpp+', '+S.name+' −'+toMe+' spirit)';
+  F.log.push(line);
+  F.pPose = pt; F.oPose = ot;
+  F.fx.push({x: pt==='guard'?150:290, y:110, life:0.6, txt: pt==='guard'?'BLOCK':'POW!'});
+  F.fx.push({x: ot==='guard'?290:150, y:130, life:0.6, txt: ot==='guard'?'BLOCK':'WHAP!'});
+  F.phase='anim'; F.animT=0;
+  updateFightUI();
+}
+function finishRoundCheck(){
+  var e=EVENTS[F.ev];
+  var pOut = F.pSpirit<=0, oOut = F.oSpirit<=0;
+  if(pOut || oOut || F.round>=F.maxRounds){
+    var win;
+    if(pOut && oOut) win = F.pSpirit>=F.oSpirit;
+    else if(oOut) win=true; else if(pOut) win=false;
+    else win = F.pSpirit>=F.oSpirit;
+    var ko = pOut || oOut;
+    if(win){ F.oPose = ko?'ko':'tired'; F.pPose='cheer'; F.log.push(ko? e.opp.name+' is tuckered out and sits down. '+S.name+' wins!' : 'The judge raises a wing for '+S.name+'!'); }
+    else { F.pPose = ko?'ko':'tired'; F.oPose='cheer'; F.log.push(ko? S.name+' is tuckered out and sits down. '+e.opp.name+' wins.' : 'The judge raises a wing for '+e.opp.name+'.'); }
+    F.result={win:win, ko:ko}; F.phase='done';
+    applyResult(win, ko);
+  } else {
+    F.log.push('Round '+F.round+' over. Both roosters catch their breath.');
+    F.pPose='idle'; F.oPose='idle'; F.phase='next';
+  }
+  updateFightUI();
+}
+function applyResult(win, ko){
+  var e=EVENTS[F.ev], i=F.ev;
+  var coins=0, rep=0;
+  if(win){ coins=e.prize; rep=e.rep; S.wins++; S.eventWins[i]=(S.eventWins[i]||0)+1; if(i===S.unlocked && S.unlocked<EVENTS.length-1) S.unlocked++; }
+  else { coins=Math.round(e.prize*0.15); rep=1; S.losses++; }
+  S.coins+=coins; S.rep+=rep;
+  var condLoss = win ? (ko?10:14) : (ko?24:18);
+  S.condition=clamp(S.condition-condLoss,5,100);
+  S.energy=clamp(S.energy-(win?30:40),0,100);
+  S.lastResult={ev:i, win:win, ko:ko, coins:coins, rep:rep, condLoss:condLoss, fee:e.fee, unlockedNew: win && i+1===S.unlocked && i<EVENTS.length-1};
+  save();
+}
+function loop(now){
+  raf=null;
+  var dt=Math.min(0.05,(now-lastT)/1000); lastT=now;
+  if(screen==='fight' && F){ tickFight(dt); raf=requestAnimationFrame(loop); }
+  else if(screen==='yard' && $('cvYard')){ yardT+=dt; drawYard($('cvYard'), yardT); raf=requestAnimationFrame(loop); }
+}
+function tickFight(dt){
+  F.t+=dt;
+  if(F.phase==='timing'){
+    F.marker += F.mdir*dt*0.9;
+    if(F.marker>1){F.marker=1;F.mdir=-1;} if(F.marker<0){F.marker=0;F.mdir=1;}
+    var m=$('marker'); if(m) m.style.left=(F.marker*100)+'%';
+  }
+  if(F.phase==='anim'){ F.animT+=dt; if(F.animT>1.3){ finishRoundCheck(); } }
+  F.fx.forEach(function(f){ f.life-=dt; }); F.fx=F.fx.filter(function(f){return f.life>0;});
+  var cv=$('cvFight'); if(cv) drawArena(cv);
+}
+function drawArena(cv){
+  var c=cv.getContext('2d'), W=cv.width, H=cv.height, e=EVENTS[F.ev];
+  var night = F.ev===3;
+  var g=c.createLinearGradient(0,0,0,H); g.addColorStop(0, night?'#1d2340':'#8a5a34'); g.addColorStop(0.6, night?'#3a3450':'#b9854f'); g.addColorStop(0.61,'#c9a26b'); g.addColorStop(1,'#a8814b');
+  c.fillStyle=g; c.fillRect(0,0,W,H);
+  c.strokeStyle='rgba(0,0,0,.12)'; c.lineWidth=2; for(var y=20;y<H*0.6;y+=24){ c.beginPath(); c.moveTo(0,y); c.lineTo(W,y); c.stroke(); }
+  [70,W-70].forEach(function(x){ c.fillStyle=night?'#ffd36b':'#f4e2b0'; c.beginPath(); c.arc(x,34,10,0,Math.PI*2); c.fill(); c.strokeStyle='#3a2a1a'; c.beginPath(); c.moveTo(x,0); c.lineTo(x,24); c.stroke(); });
+  c.fillStyle='#e2c25a'; for(var x=6;x<W;x+=40){ c.fillRect(x,H*0.55,34,22); c.strokeStyle='#b8952f'; c.strokeRect(x,H*0.55,34,22); }
+  c.fillStyle='#d9b477'; c.beginPath(); c.ellipse(W/2,H-45,190,42,0,0,Math.PI*2); c.fill();
+  var pOff=0, oOff=0;
+  if(F.phase==='anim'){ var clash = Math.sin(Math.min(1,F.animT/0.5)*Math.PI)*30; pOff = F.tactic==='attack'? clash : F.tactic==='feint'? clash*0.5 : 0; oOff = F.oppTactic==='attack'? clash : F.oppTactic==='feint'? clash*0.5 : 0; }
+  drawRooster(c, 135 + pOff, H-95, 1.55, 1, {t:F.t, pose:F.pPose, color:'#d9762b'});
+  drawRooster(c, 305 - oOff, H-95, 1.55, -1, {t:F.t+1, pose:F.oPose, color:e.opp.color, comb:e.opp.comb, tail:'#3a3a55'});
+  if(F.pPose==='ko') stars(c,135,H-120,F.t,4);
+  if(F.oPose==='ko') stars(c,305,H-120,F.t,4);
+  if(F.phase==='anim' && F.animT<0.6){ c.fillStyle='rgba(255,250,235,'+(0.8-F.animT)+')'; for(var k=0;k<5;k++){ c.beginPath(); c.arc(W/2+Math.cos(k*1.3)*22, H-100+Math.sin(k*1.7)*16, 8+F.animT*20, 0, Math.PI*2); c.fill(); } }
+  c.font='bold 18px Trebuchet MS'; c.textAlign='center';
+  F.fx.forEach(function(f){ c.fillStyle='rgba(60,30,10,'+clamp(f.life/0.6,0,1)+')'; c.fillText(f.txt, f.x, f.y-(0.6-f.life)*30); });
+  c.font='bold 13px Trebuchet MS'; c.fillStyle='#fff3d6'; c.fillText(S.name, 135, H-8); c.fillText(e.opp.name, 305, H-8); c.textAlign='left';
+}
+
+function renderResult(){
+  setNav(true);
+  var r=S.lastResult; if(!r){ screen='events'; return renderEvents(); }
+  var e=EVENTS[r.ev];
+  el.innerHTML='<div class="card center" id="resultScreen"><canvas id="cvRes" width="440" height="220"></canvas>'+
+    '<div class="result-big" id="resultTitle" style="color:'+(r.win?'#3f7d3a':'#a33a2a')+'">'+(r.win?'🏆 Victory!':'Tough loss')+'</div>'+
+    '<p>'+(r.win? esc(S.name)+' wins at the '+esc(e.name)+'!' : esc(S.name)+' lost to '+esc(e.opp.name)+' at the '+esc(e.name)+'. He is tired but fine, and will recover with rest.')+'</p>'+
+    '<p>🪙 '+(r.win?'Prize +':'Consolation +')+r.coins+' · ⭐ +'+r.rep+' · Condition −'+r.condLoss+'</p>'+
+    '<p class="small">Record '+S.wins+'W / '+S.losses+'L · Coins 🪙 '+S.coins+' · Reputation ⭐ '+S.rep+'</p>'+
+    (r.unlockedNew?'<p><b>🔓 New event unlocked: '+esc(EVENTS[S.unlocked].name)+'!</b></p>':'')+
+    '<div class="grid"><button class="green" id="resYard">Back to yard</button><button class="gold" id="resEvents">Events</button></div></div>';
+  var cv=$('cvRes'), c=cv.getContext('2d');
+  var g=c.createLinearGradient(0,0,0,220); g.addColorStop(0,'#8fd0f0'); g.addColorStop(0.7,'#cdebf7'); g.addColorStop(0.71,'#7fb04a'); g.addColorStop(1,'#5c8a34'); c.fillStyle=g; c.fillRect(0,0,440,220);
+  drawRooster(c, 220, 120, 1.8, 1, {t:0.3, pose:r.win?'cheer':(r.ko?'ko':'tired')});
+  if(!r.win && r.ko) stars(c, 250, 70, 0.5, 4);
+  if(r.win){ drawStar(c,150,60,14,'#e9b949'); drawStar(c,290,50,10,'#e9b949'); }
+  $('resYard').onclick=function(){ screen='yard'; msg=r.win? S.name+' is proud but tired. Let him rest.' : S.name+' needs rest and feed to recover.'; render(); };
+  $('resEvents').onclick=function(){ screen='events'; render(); };
+}
+
+function renderMenu(){
+  setNav(true);
+  el.innerHTML='<div class="card" id="menuScreen"><h2>Menu</h2>'+
+    '<h3 style="margin:6px 0">How to play</h3><ol style="margin:0 0 8px;padding-left:20px;font-size:14px">'+
+    '<li>Feed and rest your rooster to keep condition and energy up.</li>'+
+    '<li>Train drills to raise Speed, Strength, Stamina and Aggression. Drills use energy.</li>'+
+    '<li>Enter local events. Pay the entry, then watch the sparring match.</li>'+
+    '<li>Each round pick a tactic: Lunge beats Feint, Feint beats Guard, Guard beats Lunge. Then tap NOW! when the marker is in the green.</li>'+
+    '<li>Win to earn coins and reputation and unlock tougher events. A tired or knocked-down rooster always recovers.</li></ol>'+
+    '<p class="small">Progress saves automatically in this browser on this device.</p>'+
+    '<button class="gray" id="btnReset" style="width:100%">↺ Reset game</button></div>';
+  $('btnReset').onclick=function(){
+    showModal('<h2>Reset game?</h2><p>This deletes '+esc(S.name||'your rooster')+' and all progress.</p><div class="grid"><button class="gray" id="mClose">Cancel</button><button id="mReset">Yes, reset</button></div>');
+    $('mClose').onclick=hideModal;
+    $('mReset').onclick=function(){ var age=S.ageOk; try{localStorage.removeItem(KEY);}catch(e){} S=freshState(); S.ageOk=age; save(); hideModal(); msg='Welcome to the yard!'; screen='yard'; render(); };
+  };
+}
+
+function showModal(h){ $('modalBody').innerHTML=h; $('modal').classList.remove('hidden'); }
+function hideModal(){ $('modal').classList.add('hidden'); }
+
+function render(){
+  hud();
+  if(!S.ageOk) return renderAge();
+  if(!S.named) return renderName();
+  if(screen==='fight' && !F) screen='yard';
+  if(screen==='yard') renderYard();
+  else if(screen==='events') renderEvents();
+  else if(screen==='menu') renderMenu();
+  else if(screen==='fight') renderFight();
+  else if(screen==='result') renderResult();
+  if(screen==='yard' && !raf){ lastT=performance.now(); raf=requestAnimationFrame(loop); }
+}
+Array.prototype.forEach.call(document.querySelectorAll('nav button'), function(b){ b.onclick=function(){ if(screen==='fight') return; screen=b.getAttribute('data-go'); render(); }; });
+document.addEventListener('visibilitychange', function(){ if(document.hidden) save(); });
+window.addEventListener('pagehide', save);
+window.addEventListener('keydown', function(ev){ if(ev.code==='Space' && F && screen==='fight' && F.phase==='timing'){ ev.preventDefault(); hitTiming(); } });
+// debug hook for automated tests
+window.__rc = { get state(){return S;}, get fight(){return F;}, get screen(){return screen;} };
+render();
+})();
+</script>
+</body>
+</html>
